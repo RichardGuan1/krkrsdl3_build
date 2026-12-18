@@ -94,6 +94,18 @@ python tests/run.py --game "$TESTGAME/data.xp3" \
 
 ## 4. 示例旅程
 
+在仓库根目录执行以下检查。第一条只需 CMake 和已检出的 cpp，第二条需要开启 AutoTest 的 SDL 构建和 Python 3.10 以上版本。
+
+```sh
+cmake -P tests/check_sources.cmake
+python tests/smoke.py --exe out/windows/Release/krkrsdl3.exe
+```
+
+清单检查覆盖七个平台的常用开关组合，不能代替目标平台的编译和运行。
+冒烟测试使用自带的小场景，验证内置插件、点击回调和前后画面指纹。任一检查未通过时返回非零退出码。
+为保留静态场景首次送显的画面，run.py 对自带的交互脚本自动启用 `-dump`，会额外生成 last.png。
+直接启动引擎时请显式传入 `-dump=路径`。持续回读会影响性能，其他自定义宿主仍自行选择。
+
 - `tests/harness_boot.tjs`：按 `-at_frames` 推进，每 `-at_every` 帧存一张 `boot_<帧号>.png`，
   再把帧号 / 标题 / 指纹 / 亮度逐帧记进 `state.txt`。用来看启动过程在哪一帧变成什么。
 - `tests/harness_click.tjs`：稳定 `-at_frames` 帧后，依次注入 `-at_clicks` / `-at_keys` /

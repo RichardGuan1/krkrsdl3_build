@@ -20,6 +20,7 @@ import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
+CLICK_HARNESS = (REPO / "tests/harness_click.tjs").resolve()
 DEFAULT_EXE = REPO / "out/windows/Release/krkrsdl3.exe"
 
 
@@ -71,7 +72,9 @@ def build_command(args: argparse.Namespace, out: Path) -> list[str]:
         cmd.append("-silent")
     # 硬上限：宿主旅程 + 余量，防止脚本卡住时进程不退出
     cmd.append(f"-frames={args.frames + 600}")
-    if args.dump_last or not harness:
+    # Static layers may not present again after the initial paint. Keep the
+    # most recent frame available throughout the bundled interaction test.
+    if args.dump_last or not harness or Path(harness) == CLICK_HARNESS:
         cmd.append(f"-dump={(out / 'last.png').as_posix()}")
     if harness:
         cmd.append(f"-at_harness={harness}")
@@ -105,6 +108,9 @@ def main() -> int:
     if args.dummy:
         env["SDL_VIDEODRIVER"] = "dummy"
 
+    click_test = args.harness and Path(args.harness).resolve() == CLICK_HARNESS
+    state = out / "state.txt"
+    previous = state.stat().st_mtime_ns if click_test and state.is_file() else None
     log_path = out / "console.log"
     with open(log_path, "wb") as log:
         try:
@@ -118,13 +124,17 @@ def main() -> int:
     print(f"exit={code}  out={out}")
     shots = sorted(p.name for p in out.glob("*.png"))
     print("png: " + (", ".join(shots) if shots else "(无)"))
-    state = out / "state.txt"
-    if state.exists():
+    report = read_text(state) if state.is_file() else ""
+    if report:
         print("--- state.txt ---")
-        print(read_text(state).strip())
+        print(report.strip())
     tail = read_text(log_path).splitlines()[-15:]
     print("--- console.log 末 15 行 ---")
     print("\n".join(tail))
+    if code == 0 and click_test:
+        if not report or state.stat().st_mtime_ns == previous or report.startswith("capture failed:"):
+            print("Missing, stale or failed interaction report", file=sys.stderr)
+            return 1
     return code
 
 

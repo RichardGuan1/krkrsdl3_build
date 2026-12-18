@@ -50,11 +50,19 @@ if (text != "")
 AutoTest.pump(knob("-at_frames", 240));
 
 var report = "size=" + AutoTest.size() + " title=" + AutoTest.title() + "\n";
+function saveStep(path)
+{
+    if (AutoTest.capture(path))
+        return true;
+    global.report = "capture failed: " + path + " " + AutoTest.lastError() + "\n" + global.report;
+    return false;
+}
 for (var s = 0; s < steps.length; s++)
 {
     var st = steps[s];
     AutoTest.pump(settle);
-    AutoTest.capture(out + "/" + st.label + "_before.png");
+    if (!saveStep(out + "/" + st.label + "_before.png"))
+        break;
     var before = AutoTest.checksum();
 
     if (st.kind == "click")
@@ -65,7 +73,8 @@ for (var s = 0; s < steps.length; s++)
         AutoTest.type(st.text);
 
     AutoTest.pump(settle);
-    AutoTest.capture(out + "/" + st.label + "_after.png");
+    if (!saveStep(out + "/" + st.label + "_after.png"))
+        break;
     var after = AutoTest.checksum();
 
     report += st.label + " changed=" + (before != after) + " sum=" + before + "->" + after +
