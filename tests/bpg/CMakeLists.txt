@@ -40,7 +40,19 @@ foreach(file IN LISTS bpg_files)
     elseif(file STREQUAL "libavcodec/hevcdsp.c")
         string(REPLACE "    if (ARCH_X86)\n        krkr_bpg_ff_hevc_dsp_init_x86(hevcdsp, bit_depth);"
             "#if ARCH_X86\n    krkr_bpg_ff_hevc_dsp_init_x86(hevcdsp, bit_depth);\n#endif" text "${text}")
+    elseif(file STREQUAL "libavcodec/videodsp.c")
+        # Unoptimized MSVC builds retain references inside if (0). Compile
+        # only the architecture initializers enabled by the bundled config.
+        foreach(arch AARCH64 ARM PPC X86)
+            string(TOLOWER "${arch}" suffix)
+            set(init "krkr_bpg_ff_videodsp_init_${suffix}(ctx, bpc);")
+            string(REPLACE "    if (ARCH_${arch})\n        ${init}"
+                "#if ARCH_${arch}\n    ${init}\n#endif" text "${text}")
+        endforeach()
     elseif(file STREQUAL "libbpg.c")
+        # Keep libbpg's own DEBUG policy, but preserve a caller's NDEBUG.
+        string(REPLACE "#if !defined(DEBUG)\n#define NDEBUG"
+            "#if !defined(DEBUG) && !defined(NDEBUG)\n#define NDEBUG" text "${text}")
         # LoadHeaderBPG 使用 bpg_decoder_get_info_from_buf 查询图像尺寸。
         # 上游把这个函数排除在 EMSCRIPTEN 构建之外，但实现本身不依赖
         # 被裁剪的扩展数据功能，Emscripten 下同样可以编译。
@@ -93,4 +105,16 @@ else()
 endif()
 if(NOT WIN32)
     target_link_libraries(krkr_bpg PRIVATE m)
+endif()
+
+# Optional native check. Keep it out of normal and cross-platform builds.
+if(NOT CMAKE_CROSSCOMPILING)
+    add_executable(bpg_check EXCLUDE_FROM_ALL check_decode.c)
+    target_link_libraries(bpg_check PRIVATE krkr_bpg)
+    if(MSVC)
+        target_compile_definitions(bpg_check PRIVATE _CRT_SECURE_NO_WARNINGS)
+    endif()
+    add_custom_target(check_bpg
+        COMMAND bpg_check "${krkr_bpg_upstream_SOURCE_DIR}/html/clock.bpg"
+        DEPENDS bpg_check VERBATIM)
 endif()
