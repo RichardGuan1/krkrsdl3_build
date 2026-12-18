@@ -1,0 +1,361 @@
+Plugins.link("autotest.dll");
+var out = System.getArgument("-at_out");
+var report = "";
+var start = System.getTickCount();
+function record(text) {
+    global.report += (System.getTickCount() - global.start) + "ms " + text + "\n";
+    AutoTest.write(global.out + "/state.txt", global.report);
+}
+function check(ok, name) {
+    if (!ok) throw name;
+    record("PASS " + name);
+}
+function pump(ms) {
+    var end = System.getTickCount() + ms;
+    do { AutoTest.pump(1); } while (System.getTickCount() < end);
+}
+
+function clickPoints() {
+    var points = [[4, 4], [315, 4], [160, 90], [4, 175], [315, 175]];
+    for (var i = 0; i < points.count; i++) {
+        var x = points[i][0], y = points[i][1];
+        global.hit = "";
+        AutoTest.click(x, y);
+        AutoTest.pump(5);
+        check(global.hit == x + "," + y, "click " + x + "," + y);
+    }
+}
+
+function shot(name) {
+    AutoTest.pump(5);
+    check(AutoTest.capture(global.out + "/" + name + ".png"), name);
+}
+
+function pixel(name, x, y, red, green, blue) {
+    global.sampleLayer.loadImages(global.out + "/" + name + ".png");
+    var c = global.sampleLayer.getMainPixel(x, y);
+    check(Math.abs((c & 255) - red) <= 4 && Math.abs(((c >> 8) & 255) - green) <= 4 &&
+          Math.abs(((c >> 16) & 255) - blue) <= 4, name + " pixel " + x + "," + y + "=" + c);
+}
+
+function movieCase() {
+    var file = System.getArgument("-clip");
+    var child = new Layer(win, layer);
+    child.visible = true;
+    var vid = new VideoOverlay(win);
+    vid.mode = vomLayer;
+    vid.layer1 = child;
+    global.movieStatus = "";
+    vid.onStatusChanged = function(s) { global.movieStatus = s; };
+    if (file == "invalid.avi") {
+        var rejected = false;
+        try { vid.open(file); } catch (err) { rejected = true; }
+        check(rejected, "invalid input rejected");
+        file = "silent.avi";
+    }
+    vid.open(file);
+    check(vid.originalWidth == 80 && vid.originalHeight == 48 && vid.totalTime == 2000, "dimensions and duration");
+    check(vid.numberOfAudioStream == (file == "tone.avi" ? 1 : 0), "audio stream count");
+    vid.visible = true;
+    vid.play();
+    var until = System.getTickCount() + 2500;
+    while (child.imageWidth != 80 && System.getTickCount() < until) AutoTest.pump(1);
+    pump(60);
+    var first = child.getMainPixel(25, 20);
+    check(first > 0 && global.movieStatus == "play", "first picture " + first);
+    if (file == "bgr.avi") {
+        // getMainPixel exposes 0xBBGGRR. Only the low byte varies by frame.
+        check((first >> 8) == 0x3060, "BGR channel order");
+    }
+    pump(300);
+    var before = vid.position;
+    vid.pause();
+    var paused = vid.position;
+    record("position before=" + before + " paused=" + paused);
+    pump(160);
+    record("held position=" + vid.position);
+    check(global.movieStatus == "pause" && before > 0 && paused >= before && vid.position == paused, "paused clock");
+    var frozen = child.getMainPixel(25, 20);
+    vid.play();
+    pump(180);
+    check(vid.position > paused && child.getMainPixel(25, 20) != frozen, "resume without stalling");
+    vid.position = 1100;
+    pump(160);
+    check(vid.position >= 1100 && vid.position < 1900 && child.getMainPixel(25, 20) > frozen, "seek");
+    until = System.getTickCount() + 3000;
+    while (global.movieStatus == "play" && System.getTickCount() < until) AutoTest.pump(1);
+    check(global.movieStatus == "stop", "end of stream");
+    vid.close();
+    vid.open(file);
+    vid.play();
+    pump(120);
+    check(global.movieStatus == "play" && vid.position < 800, "reopen");
+    if (file == "silent.avi") {
+        vid.pause();
+        paused = vid.position;
+        pump(120);
+        check(vid.position == paused, "paused after reopen");
+    }
+    vid.close();
+    invalidate vid;
+    check(global.movieStatus == "unload", file == "silent.avi" ? "close while paused" : "close during playback");
+}
+
+function audioCase() {
+    var file = "tone.avi";
+    var child = new Layer(win, layer);
+    child.visible = true;
+    var vid = new VideoOverlay(win);
+    vid.mode = vomLayer;
+    vid.layer1 = child;
+    global.movieStatus = "";
+    vid.onStatusChanged = function(s) { global.movieStatus = s; };
+    vid.open(file);
+    vid.visible = true;
+    vid.play();
+    var lit = false;
+    var until = System.getTickCount() + 4000;
+    while (System.getTickCount() < until) {
+        AutoTest.pump(1);
+        if (global.movieStatus == "stop") break;
+        if (child.imageWidth != 80) continue;
+        var white = (child.getMainPixel(20, 1) & 255) > 220;
+        if (white && !lit) record("FLASH");
+        lit = white;
+    }
+    check(global.movieStatus == "stop", "continuous playback");
+    vid.close();
+    invalidate vid;
+}
+
+function transitionCase() {
+    var red = new Layer(win, layer);
+    var blue = new Layer(win, layer);
+    red.setSize(320, 180);
+    red.setImageSize(320, 180);
+    red.fillRect(0, 0, 320, 180, 0xffff0000);
+    blue.setSize(320, 180);
+    blue.setImageSize(320, 180);
+    blue.fillRect(0, 0, 320, 180, 0xff0000ff);
+    blue.visible = false;
+    red.visible = true;
+    AutoTest.pump(12);
+    check(AutoTest.capture(out + "/start.png"), "before fade");
+    red.beginTransition("crossfade", true, blue, %[time:1000]);
+    pump(500);
+    check(AutoTest.capture(out + "/mid.png"), "mid fade");
+    pump(650);
+    check(AutoTest.capture(out + "/end.png"), "end fade");
+    var sample = new Layer(win, layer);
+    sample.visible = false;
+    sample.loadImages(out + "/start.png");
+    var c = sample.getMainPixel(160, 90);
+    check((c & 255) >= 250 && (c >> 8) == 0, "red start");
+    sample.loadImages(out + "/mid.png");
+    c = sample.getMainPixel(160, 90);
+    check((c & 255) > 20 && (c >> 16) > 20 && (c & 0xff00) == 0, "mixed midpoint");
+    sample.loadImages(out + "/end.png");
+    c = sample.getMainPixel(160, 90);
+    check((c >> 16) >= 250 && (c & 65535) == 0, "blue end");
+    blue.fillRect(0, 0, 320, 180, 0xffff0000);
+    blue.visible = true;
+    red.visible = false;
+    AutoTest.pump(4);
+    check(AutoTest.capture(out + "/cut.png"), "immediate cut");
+    sample.loadImages(out + "/cut.png");
+    c = sample.getMainPixel(160, 90);
+    check(c >= 250 && c <= 255, "instant red");
+}
+
+function kagCase() {
+    Plugins.link("KAGParserExb.dll");
+    var parser = new KAGParser();
+    parser.onScenarioLoad = function(name) { return "*start\n[hello]\n[bad arg=\"unclosed"; };
+    parser.loadScenario("error.ks");
+    var rejected = false;
+    try {
+        for (var i = 0; i < 10; i++) {
+            var tag = parser.getNextTag();
+            if (tag===null) break;
+            record("tag="+tag.tagname+" line="+parser.curLine);
+        }
+    } catch(err) {
+        rejected = true;
+        record("KAG error "+err.message+" line="+parser.curLine+" text="+parser.curLineStr);
+    }
+    check(rejected && parser.curLine == 2 && parser.curLineStr == "[bad arg=\"unclosed", "error location");
+}
+
+function windowsCase() {
+    for (var i = 0; i < 12; i++) {
+        var other = new Window();
+        other.setInnerSize(80, 60);
+        var sub = new Layer(other, null);
+        sub.setSize(80, 60);
+        sub.setImageSize(80, 60);
+        sub.visible = true;
+        other.visible = true;
+        sub.fillRect(0, 0, 80, 60, 0xff3366aa);
+        if (i % 2 == 0) AutoTest.pump(4);
+        if (i % 4 < 2) other.close();
+        else invalidate other;
+        layer.fillRect(0, 0, 320, 180, i % 2 == 0 ? 0xff224466 : 0xff66cc44);
+        AutoTest.pump(4);
+        check(AutoTest.checksum() == (i % 2 == 0 ? "d21a048bd7520783" : "53a9794dd5c1c783"), "surviving window " + i);
+    }
+}
+
+function storageCase() {
+    Plugins.link("dirlist.dll");
+    var files = getDirList("names/");
+    check(files.count == 1 && files[0] == "物語桜.txt", "Unicode directory entry");
+    check(getDirList("empty/").count == 0 && getDirList("missing/").count == 0, "empty and absent");
+    Plugins.link("PackinOne.dll");
+    var bytes = Scripts.loadDataPack("bytes.pbd");
+    check(bytes.count == 4 && bytes[0] === 0 && bytes[1] === 127 && bytes[2] === 128 && bytes[3] === 255, "PBD bytes");
+    check(Scripts.loadDataPack("short.pbd") === void, "truncated pack");
+    Plugins.link("lzfs.dll");
+    var raw = Storages.loadOctet("plain.bin");
+    var packed = Storages.loadOctet("lzfs://./packed.bin");
+    check(raw.length == 21 && raw === packed, "LZ4 payload");
+    var dict = %[title: "hello", n: 42, a: [1, 2, 3]];
+    (Dictionary.saveStruct incontextof dict)(out + "/test.pbd", "b");
+    var bin = Scripts.loadDataPack(out + "/test.pbd");
+    check(bin.title === "hello" && bin.n === 42 && bin.a[1] === 2, "binary dictionary");
+    Plugins.link("psbfile.dll");
+    var psb = new PSBFile();
+    check(psb.load("mini.psb") && psb.root === 42, "PSB v4");
+    var wrapped = new PSBFile();
+    check(wrapped.load("lzfs://./mini.lz4") && wrapped.root === 42, "LZ4 PSB v4");
+}
+
+function saveCase() {
+    Plugins.link("saveStruct.dll");
+    Plugins.link("PackinOne.dll");
+    var marker = System.getArgument("-marker");
+    var slot = System.dataPath + "data0.jpg";
+    var embedded = System.dataPath + "data2.jpg";
+    var legacy = System.dataPath + "data1.jpg";
+    var external = System.dataPath + "data1.bmp";
+    var data = ["", marker, ["", 1]];
+    var text = data.toStructString();
+    // Check the boundary before evaluating. A missing terminator can append
+    // unrelated bytes even when a release allocator happens to return zeros.
+    var empty = [];
+    var serialized = empty.toStructString();
+    check(serialized === "[]", "empty array boundary, length=" + serialized.length);
+    check(text.charAt(text.length - 1) == "]", "nested array boundary");
+    var restored = Scripts.eval(text);
+    check(restored[0] === "" && restored[1] === marker && restored[2][0] === "", "empty strings");
+    var preview = new Layer(win, layer);
+    if (System.getArgument("-write") == "yes") {
+        var thumb = Scripts.makeDataPackThumb(layer, "png");
+        check(Scripts.saveDataPack(slot, data, 0, thumb), "save with preview");
+        check(Scripts.saveDataPack(embedded, data, 0, thumb), "save with no sidecar");
+        check(Scripts.saveDataPack(legacy, data), "legacy save");
+        layer.fillRect(0, 0, 320, 180, 0xffaa4433);
+        var old = Scripts.makeDataPackThumb(layer, "bmp");
+        Storages.saveOctet(external, old);
+        Storages.saveOctet(System.dataPath + "data0.bmp", old);
+    }
+    var saved = Scripts.loadDataPack(slot);
+    check(saved[0] === "" && saved[1] === marker && saved[2][0] === "", "slot " + marker);
+    preview.loadImages(slot);
+    check(preview.getMainPixel(50, 50) == 0x664422, "embedded beats external");
+    preview.loadImages(embedded);
+    check(preview.getMainPixel(50, 50) == 0x664422, "standalone embedded preview");
+    preview.loadImages(legacy);
+    check(preview.getMainPixel(50, 50) == 0x3344aa, "legacy BMP fallback");
+}
+
+function renderCase() {
+    Plugins.link("DrawDeviceD2Dm.dll");
+    var dd = new DrawDeviceD2D();
+    dd.setSize(320, 180);
+    win.drawDevice = dd;
+    var base = new Layer(win, null);
+    base.setSize(320, 180);
+    base.setImageSize(320, 180);
+    base.fillRect(0, 0, 320, 180, 0xff224466);
+    base.visible = true;
+    var top = new Layer(win, null);
+    top.setSize(80, 60);
+    top.setImageSize(80, 60);
+    top.fillRect(0, 0, 80, 60, 0xffcc3311);
+    top.fillRect(40, 0, 40, 60, 0xff11cc33);
+    top.visible = true;
+    top.viewState.setRect(100, 50, 180, 110, 0);
+    top.viewState.order = 2;
+    global.refreshed = 0;
+    win.ZoomView = %[resetScreenRect: function() { global.refreshed++; }];
+    dd.setScreenRect(0, 0, 320, 180);
+    AutoTest.pump(10);
+
+    check(dd.primaryLayers.count == 2 && global.refreshed > 0, "two managers and ZoomView refresh");
+    global.hit = "";
+    base.onClick = function(x, y) { global.hit = x + "," + y; };
+    clickPoints();
+    shot("view");
+    top.viewState.opacity = 128;
+    dd.update(1);
+    shot("blend");
+    top.viewState.opacity = 255;
+    top.viewState.order = -1;
+    dd.update(1);
+    shot("behind");
+    top.viewState.order = 2;
+    top.viewState.setRect(-40, 20, 40, 80, 0);
+    dd.update(1);
+    shot("clip");
+    win.setZoom(1, 2);
+    top.viewState.setRect(0, 0, 160, 90, 0);
+    dd.update(1);
+    shot("zoom");
+    check(win.zoomNumer == 1 && win.zoomDenom == 2, "zoom ratio");
+    clickPoints();
+    record("window " + AutoTest.size() + " zoom=" + win.zoomNumer + "/" + win.zoomDenom);
+    win.fullScreen = true;
+    dd.update(1);
+    shot("full");
+    check(win.fullScreen && global.refreshed >= 3, "fullscreen refresh");
+    clickPoints();
+    record("full=" + win.fullScreen + " size=" + AutoTest.size() + " refreshed=" + global.refreshed);
+    win.fullScreen = false;
+    win.setZoom(1, 1);
+    dd.update(1);
+    shot("back");
+    check(!win.fullScreen && win.zoomNumer == win.zoomDenom, "restore");
+    clickPoints();
+    global.sampleLayer = new Layer(win, base);
+    global.sampleLayer.visible = false;
+    pixel("view", 99, 50, 34, 68, 102);
+    pixel("view", 100, 50, 204, 51, 17);
+    pixel("view", 179, 109, 17, 204, 51);
+    pixel("view", 180, 109, 34, 68, 102);
+    pixel("blend", 115, 80, 119, 59, 59);
+    pixel("behind", 115, 80, 34, 68, 102);
+    pixel("clip", 4, 40, 17, 204, 51);
+    pixel("clip", 40, 40, 34, 68, 102);
+    pixel("zoom", 280, 120, 17, 204, 51);
+    pixel("full", 280, 120, 17, 204, 51);
+    pixel("back", 280, 120, 34, 68, 102);
+}
+
+try {
+    AutoTest.pump(3);
+    var scenario = System.getArgument("-scenario");
+    if (scenario == "movie") movieCase();
+    else if (scenario == "audio") audioCase();
+    else if (scenario == "transition") transitionCase();
+    else if (scenario == "kag") kagCase();
+    else if (scenario == "windows") windowsCase();
+    else if (scenario == "storage") storageCase();
+    else if (scenario == "save") saveCase();
+    else if (scenario == "render") renderCase();
+    else throw "unknown scenario";
+    record("DONE");
+} catch (e) {
+    if (typeof e != "String" && typeof e != "string") record("FAIL " + e.message);
+    else record("FAIL " + e);
+}
+AutoTest.quit();

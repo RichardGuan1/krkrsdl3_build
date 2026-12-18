@@ -8,6 +8,24 @@
 - 脚本侧：`cpp/plugins/autotest.cpp`（ncbind 模块 `autotest.dll`，暴露全局 `AutoTest`）
 - 启动器与示例旅程：`tests/run.py`、`tests/harness_boot.tjs`、`tests/harness_click.tjs`（本文档同目录）
 
+## 运行时回归
+
+在构建仓库根目录执行，替换实际可执行文件路径。需要 Python 3 和开启 ENABLE_AUTOTEST 的 SDL3 构建。默认影片测试使用支持 AVI、原始视频和 PCM 的 FFmpeg。
+
+```sh
+python -B tests/smoke.py --exe out/full/Release/krkrsdl3.exe
+python -B tests/regression.py --exe out/full/Release/krkrsdl3.exe --disk-audio
+```
+
+第一条检查插件注册、正常解析与静态画面点击。第二条使用软件渲染和 SDL 虚拟窗口，生成自制短片、资源和独立存档。在 `out/regression-*` 中检查每个进程的 `runner.log`、`console.log`、`state.txt` 及截图。脚本缺少完成标记、进程非零退出或单例超过 20 秒均判失败。
+
+- 影片覆盖 I420、BGR24、PCM、损坏输入、暂停恢复、定位、片尾、重开与中途关闭。
+- Windows 的 `USE_FFMPEG=OFF` 程序使用 `--media-foundation`。该选项生成有声和无声 NV12 样本，省略 BGR24 与损坏输入用例。它只选择测试素材，后端由编译选项决定。
+- 可选的 `--disk-audio` 另跑一次连续播放，要求 SDL disk 输出 S16LE 双声道 44100 Hz。检查四次白条与四次音频脉冲各自相对首个事件的时间，目标间隔 500 ms，允许偏差 100 ms。此项无法测量扬声器和显示器之间的绝对延迟。没有该驱动时可省略此参数。
+- 在具有显示驱动的机器上追加 `--gpu`，用 OpenGL 和 Vulkan 分别复测取景、混合、缩放和点击。窗口仍离屏，运行时检查初始化日志及软件回退。两种后端都必须可用。
+- 画面与输入覆盖转场中间帧、两个主图层的取景与混合、缩放和全屏状态切换、模拟 ZoomView 回调、点击及关闭次窗口。实际 DPI 和移动端触摸需单独验证。
+- 脚本与存储覆盖 KAG 错误行、目录枚举、PBD、LZ4、最小 PSB v4、同槽位隔离、嵌入与外置缩略图。读档时颠倒两个目录的顺序，并校验文件时间和摘要。
+
 ---
 
 ## 0. 编译开关
