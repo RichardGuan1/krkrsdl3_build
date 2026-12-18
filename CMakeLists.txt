@@ -76,7 +76,21 @@ if(OHOS)
         endif()
     endif()
 else()
-    set(CMAKE_TOOLCHAIN_FILE $ENV{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake)
+    if(NOT (WINDOWS AND MSVC))
+        set(CMAKE_TOOLCHAIN_FILE "$ENV{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake")
+    elseif(NOT CMAKE_TOOLCHAIN_FILE)
+        if(DEFINED VCPKG_ROOT AND NOT VCPKG_ROOT STREQUAL "")
+            set(_vcpkg_root "${VCPKG_ROOT}")
+        else()
+            set(_vcpkg_root "$ENV{VCPKG_ROOT}")
+        endif()
+        if(NOT _vcpkg_root OR NOT EXISTS "${_vcpkg_root}/scripts/buildsystems/vcpkg.cmake")
+            message(FATAL_ERROR
+                "Set VCPKG_ROOT to a vcpkg checkout containing scripts/buildsystems/vcpkg.cmake "
+                "or specify -DCMAKE_TOOLCHAIN_FILE=<path>. See README.md.")
+        endif()
+        set(CMAKE_TOOLCHAIN_FILE "${_vcpkg_root}/scripts/buildsystems/vcpkg.cmake")
+    endif()
 endif()
 
 # 离屏自动化测试宿主（AutoTest / -offscreen / -silent / -frames / -dump / -at_harness）
@@ -106,6 +120,12 @@ if(NOT KRKRSDL3_VERSION MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+(-(alpha|beta|rc)(\\.[
     message(FATAL_ERROR "KRKRSDL3_VERSION 格式必须为 MAJOR.MINOR.PATCH[-alpha|beta|rc[.N]]，当前值: '${KRKRSDL3_VERSION}'")
 endif()
 string(REGEX MATCH "^[0-9]+\\.[0-9]+\\.[0-9]+" KRKRSDL3_VERSION_CORE "${KRKRSDL3_VERSION}")
+
+# vcpkg defines its find_package wrapper during project(). Preserve the
+# empty NAMES argument passed by FindFFMPEG for shared-library builds.
+if(POLICY CMP0174)
+    cmake_policy(SET CMP0174 NEW)
+endif()
 
 # 建立项目
 if(ONLYCONSOLE)
