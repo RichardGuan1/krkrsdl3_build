@@ -1,0 +1,12 @@
+var win = new Window();
+win.setInnerSize(320, 180);
+var layer = new Layer(win, null);
+layer.setSize(320, 180);
+layer.setImageSize(320, 180);
+layer.fillRect(0, 0, 320, 180, 0xff224466);
+layer.onClick = function(x, y) {
+    global.layer.fillRect(0, 0, 320, 180, 0xff66cc44);
+    Debug.message("CLICK_RECEIVED");
+};
+layer.visible = true;
+win.visible = true;

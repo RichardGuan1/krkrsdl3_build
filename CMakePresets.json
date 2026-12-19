@@ -47,6 +47,12 @@
             }
         },
         {
+            "name": "Windows Config MSVC 2026",
+            "inherits": "Windows Config MSVC",
+            "generator": "Visual Studio 18 2026",
+            "binaryDir": "${sourceDir}/out/windows-msvc-2026"
+        },
+        {
             "name": "Windows Config 32",
             "generator": "Visual Studio 17 2022",
             "architecture": "Win32",
@@ -245,6 +251,16 @@
             "name": "Windows Release Build MSVC",
             "configurePreset": "Windows Config MSVC",
             "configuration": "Release"
+        },
+        {
+            "name": "Windows Debug Build MSVC 2026",
+            "inherits": "Windows Debug Build MSVC",
+            "configurePreset": "Windows Config MSVC 2026"
+        },
+        {
+            "name": "Windows Release Build MSVC 2026",
+            "inherits": "Windows Release Build MSVC",
+            "configurePreset": "Windows Config MSVC 2026"
         },
         {
             "name": "Windows Debug Build 32",

@@ -1,0 +1,49 @@
+// Smoke test for the statically linked plugins.
+Plugins.link("autotest.dll");
+var destination = System.getArgument("-at_out") + "/state.txt";
+var report = "";
+function check(ok, label) {
+    if (!ok) throw label;
+    global.report += "PASS " + label + "\n";
+}
+
+function registered(name) {
+    var modules = Plugins.getList();
+    for (var i = 0; i < modules.count; i++)
+        if (modules[i] == name) return true;
+    return false;
+}
+
+function readTag() {
+    var parser = new KAGParser();
+    parser.onScenarioLoad = function(name) { return "*start\n[talk who=sakura]Hi[p]\n*next\n[end]"; };
+    parser.loadScenario("test.ks");
+    parser.goToLabel("*start");
+    var tag = parser.getNextTag();
+    check(tag.tagname == "talk" && tag.who == "sakura", "KAG tag");
+    parser.goToLabel("*next");
+    check(parser.getNextTag().tagname == "end", "KAG jump");
+}
+
+try {
+    Plugins.link("util_generic_typo.dll");
+    check(!registered("util_generic_typo.dll"), "unknown module stays unregistered");
+    Plugins.link("util_generic.dll");
+    check(registered("util_generic.dll") && tpdmLittleEndian === 0 && tpdmBigEndian === 1, "endian constants");
+    check(Digest.sha256("桜A", tpdmLittleEndian) ==
+          "96f464977f5257813a8a4897772ddc181877c8d5c22307994a965d5ba5c99690", "UTF-16LE digest");
+    Plugins.link("DrawDeviceD2Dm.dll");
+    var device = new DrawDeviceD2D();
+    device.setSize(320, 180);
+    check(registered("drawdeviced2dm.dll") && device.width == 320 && device.height == 180, "draw device size");
+    readTag();
+    var original = KAGParser;
+    Plugins.link("KAGParserExb.dll");
+    check(registered("kagparserexb.dll") && original !== KAGParser, "KAGParser replacement");
+    readTag();
+    report += "PLUGIN_TEST_OK\n";
+} catch (e) {
+    report += "FAIL " + e + "\n";
+}
+AutoTest.write(destination, report);
+AutoTest.quit();
