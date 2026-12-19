@@ -17,7 +17,7 @@ python -B tests/smoke.py --exe out/full/Release/krkrsdl3.exe
 python -B tests/regression.py --exe out/full/Release/krkrsdl3.exe --disk-audio
 ```
 
-第一条检查插件注册、正常解析与静态画面点击。第二条使用软件渲染和 SDL 虚拟窗口，生成自制短片、资源和独立存档。在 `out/regression-*` 中检查每个进程的 `runner.log`、`console.log`、`state.txt` 及截图。脚本缺少完成标记、进程非零退出或单例超过 20 秒均判失败。
+第一条检查插件注册、正常解析与静态画面点击。第二条使用软件渲染和 SDL 虚拟窗口，生成自制短片、资源和独立存档。在 `out/regression-*` 中检查每个进程的 `runner.log`、`console.log`、`state.txt` 及截图。脚本缺少完成标记、进程非零退出或超时均判失败。常规用例限时 20 秒，两分钟影片限时 130 秒。
 
 - 影片覆盖 I420、BGR24、PCM、损坏输入、暂停恢复、定位、片尾、重开与中途关闭。
 - Windows 的 `USE_FFMPEG=OFF` 程序使用 `--media-foundation`。保留有声和无声 NV12，另测 I420 底部色条和 BGR24 的行填充、上下方向与通道顺序。损坏输入在系统后端应由空图层播放器结束，FFmpeg 应拒绝打开。两者随后都要重新打开正常影片。参数只选择测试场景，后端由编译选项决定。
@@ -25,6 +25,20 @@ python -B tests/regression.py --exe out/full/Release/krkrsdl3.exe --disk-audio
 - 在具有显示驱动的机器上追加 `--gpu`，用 OpenGL 和 Vulkan 分别复测取景、混合、缩放和点击。窗口仍离屏，运行时检查初始化日志及软件回退。两种后端都必须可用。
 - 画面与输入覆盖转场中间帧、两个主图层的取景与混合、缩放和全屏状态切换、模拟 ZoomView 回调、点击及关闭次窗口。实际 DPI 和移动端触摸需单独验证。
 - 脚本与存储覆盖 KAG 错误行、目录枚举、PBD、LZ4、最小 PSB v4、同槽位隔离、嵌入与外置缩略图。读档时颠倒两个目录的顺序，并校验文件时间和摘要。
+
+### 可选的 H.264/AAC 回归
+
+提供带 libx264 和 AAC 编码器的 FFmpeg 命令行程序即可生成 MP4 测试片。播放端需支持 MP4、H.264 和 AAC。命令行程序只用于制片，常规回归无需安装它。
+
+```sh
+python -B tests/regression.py --exe out/full/Release/krkrsdl3.exe --ffmpeg ffmpeg --disk-audio --soak
+```
+
+系统播放器构建仍需追加 `--media-foundation`。只加 `--ffmpeg ffmpeg` 时测试两秒短片的播放、暂停和跳转。样片为 20 fps，关键帧间隔 40 帧，跳到 1100 ms 后位置和画面都应前进。
+
+加上 `--disk-audio` 后检查完整短片的四次闪光和四次提示音。从 1200 ms 开始播放时，只应保留 1500 ms 的一组提示。每段音频脉冲至少需要 220 个左声道采样的绝对值超过 1000，以排除 AAC 尾部的短暂振铃。
+
+`--soak` 需要同时指定 `--ffmpeg` 和 `--disk-audio`。它追加两分钟连续播放，要求闪光和提示音各 240 次，分别沿用相对首次提示的 100 ms 偏差上限。
 
 ---
 

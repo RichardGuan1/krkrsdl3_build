@@ -1,5 +1,8 @@
-"""Generate deterministic uncompressed AVI with an optional PCM sync tone."""
+"""Generate AVI fixtures and optionally transcode them to H.264/AAC."""
 import struct
+import subprocess
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 
 def chunk(name, data):
@@ -66,3 +69,20 @@ def generate(game, media_foundation=False):
     (game / "bgr.avi").write_bytes(movie(False, b"DIB "))
     invalid = "invalid-mf.avi" if media_foundation else "invalid.avi"
     (game / invalid).write_bytes(b"invalid movie fixture")
+
+
+def compressed_movie(game, ffmpeg, seconds):
+    """Use identical input on both backends. Seek targets fall between keyframes."""
+    clip = game / f"compressed-{seconds}.mp4"
+    if clip.exists():
+        raise FileExistsError(clip)
+    with TemporaryDirectory(dir=game) as tmp:
+        source = Path(tmp) / "source.avi"
+        source.write_bytes(movie(True))
+        subprocess.run([
+            str(ffmpeg), "-nostdin", "-loglevel", "error", "-n", "-stream_loop", "-1",
+            "-i", str(source), "-t", str(seconds), "-c:v", "libx264", "-pix_fmt", "yuv420p",
+            "-g", "40", "-sc_threshold", "0", "-bf", "2", "-c:a", "aac", "-ar", "44100",
+            "-ac", "2", str(clip),
+        ], check=True, timeout=120)
+    return clip

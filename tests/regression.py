@@ -12,7 +12,7 @@ import zlib
 from pathlib import Path
 from tempfile import mkdtemp
 
-from movie_fixture import generate
+from movie_fixture import compressed_movie, generate
 from run import read_text
 
 TESTS = Path(__file__).resolve().parent
@@ -43,7 +43,7 @@ def resources(game):
     (game / "mini.lz4").write_bytes(lz4 + size + psb + bytes(4))
 
 
-def verify_audio(dest, report):
+def verify_audio(dest, report, seconds, seek_ms=0):
     # Measure cadence relative to the first pulse, not speaker/display latency.
     log = read_text(dest / "console.log")
     if "format=S16LE channels=2 freq=44100" not in log:
@@ -51,23 +51,30 @@ def verify_audio(dest, report):
     pcm = array.array("h", (dest / "audio.raw").read_bytes())
     if sys.byteorder == "big":
         pcm.byteswap()
-    tones = []
+    bursts = []
     last = -44100
     for i, value in enumerate(pcm[::2]):
         if abs(value) > 1000:
             if i - last > 44100 // 5:
-                tones.append(round(i * 1000 / 44100))
+                bursts.append([i, 0])
+            bursts[-1][1] += 1
             last = i
+    # AAC can leave a few ringing samples at the end of a clip. A 50 ms
+    # marker contains about 2,100 loud samples, even after encoding.
+    tones = [round(i * 1000 / 44100) for i, count in bursts if count >= 220]
     flashes = [int(ms) for ms in re.findall(r"(\d+)ms FLASH", report)]
-    print(f"video flashes {flashes} ms, audio pulses {tones} ms")
-    if len(tones) != 4 or len(flashes) != 4:
-        raise RuntimeError(f"expected four flashes and four tones in {dest}")
+    print(f"video flashes {len(flashes)} {flashes[:4]} ms, audio pulses {len(tones)} {tones[:4]} ms")
+    expected = sum(t >= seek_ms for t in range(0, seconds * 1000, 500))
+    if len(tones) != expected or len(flashes) != expected:
+        raise RuntimeError(f"expected {expected} flashes and tones in {dest}")
     for series in (tones, flashes):
-        if any(abs(t - series[0] - i * 500) > 100 for i, t in enumerate(series)):
-            raise RuntimeError(f"unexpected pulse cadence in {dest}: {series}")
+        drift = max(abs(t - series[0] - i * 500) for i, t in enumerate(series))
+        print(f"last marker {series[-1]} ms, max cadence deviation {drift} ms")
+        if drift > 100:
+            raise RuntimeError(f"unexpected pulse cadence in {dest}: {drift} ms")
 
 
-def run(exe, game, dest, scenario, *extra, save=None, renderer="software"):
+def run(exe, game, dest, scenario, *extra, save=None, renderer="software", seconds=2, seek_ms=0):
     print(f"Running {dest.name}", flush=True)
     dest.mkdir()
     save = save or dest / "saves"
@@ -77,14 +84,15 @@ def run(exe, game, dest, scenario, *extra, save=None, renderer="software"):
         "--game", str(game), "--renderer", renderer, "--window", "320x180", "--dump-last",
         "--harness", str(TESTS / "harness_regression.tjs"), "--out", str(dest),
         "--arg", f"scenario={scenario}",
-        "--frames", "200000", "--timeout", "20", "--arg", f"save-dir={save.as_posix()}", *extra,
+        "--frames", "200000", "--timeout", str(max(20, seconds + 10)),
+        "--arg", f"save-dir={save.as_posix()}", *extra,
     ]
     env = os.environ.copy()
     if renderer == "software":
         cmd.append("--dummy")
     if scenario == "audio":
         # run.py's --nosound removes -silent. Route audio to disk, never speakers.
-        cmd.append("--nosound")
+        cmd.extend(["--nosound", "--arg", f"seconds={seconds}", "--arg", f"seekms={seek_ms}"])
         env.update(SDL_AUDIO_DRIVER="disk", SDL_AUDIO_DISK_OUTPUT_FILE=str(dest / "audio.raw"))
     with (dest / "runner.log").open("wb") as log:
         result = subprocess.run(cmd, env=env, stdout=log, stderr=subprocess.STDOUT)
@@ -99,7 +107,7 @@ def run(exe, game, dest, scenario, *extra, save=None, renderer="software"):
         if marker not in log or "falling back to software" in log.lower():
             raise RuntimeError(f"{renderer} backend unconfirmed, see {dest / 'console.log'}")
     if scenario == "audio":
-        verify_audio(dest, report)
+        verify_audio(dest, report, seconds, seek_ms)
     if scenario == "storage" and not (dest / "test.pbd").read_bytes().startswith(b"KBAD100\0"):
         raise RuntimeError(f"unexpected binary dictionary signature in {dest}")
 
@@ -120,7 +128,11 @@ def main():
                         help="also run render checks on OpenGL and Vulkan (requires a display driver)")
     parser.add_argument("--media-foundation", action="store_true",
                         help="test Windows native video (NV12, I420, BGR24 and null-layer recovery)")
+    parser.add_argument("--ffmpeg", type=Path, help="FFmpeg CLI for optional H.264/AAC fixtures")
+    parser.add_argument("--soak", action="store_true", help="also play two minutes of H.264/AAC")
     args = parser.parse_args()
+    if args.soak and not (args.ffmpeg and args.disk_audio):
+        parser.error("--soak requires --ffmpeg and --disk-audio")
     args.out.mkdir(parents=True, exist_ok=True)
     root = Path(mkdtemp(prefix="regression-", dir=args.out.resolve()))
     print(root)
@@ -140,7 +152,16 @@ def main():
         print(clip.name, hashlib.sha256(clip.read_bytes()).hexdigest())
         attempt(clip.stem, "movie", "--arg", f"clip={clip.name}")
     if args.disk_audio:
-        attempt("audio", "audio")
+        attempt("audio", "audio", "--arg", "clip=tone.avi")
+    if args.ffmpeg:
+        clip = compressed_movie(game, args.ffmpeg, 2)
+        attempt("mp4", "movie", "--arg", f"clip={clip.name}")
+        if args.disk_audio:
+            attempt("mp4-audio", "audio", "--arg", f"clip={clip.name}")
+            attempt("mp4-seek", "audio", "--arg", f"clip={clip.name}", seek_ms=1200)
+        if args.soak:
+            clip = compressed_movie(game, args.ffmpeg, 120)
+            attempt("mp4-soak", "audio", "--arg", f"clip={clip.name}", seconds=120)
     for name in ("transition", "kag", "windows", "storage", "render"):
         attempt(name, name)
 

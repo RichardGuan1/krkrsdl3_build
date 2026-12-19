@@ -66,7 +66,7 @@ function movieCase() {
     vid.open(file);
     var width = file == "bgr.avi" ? 81 : 80;
     check(vid.originalWidth == width && vid.originalHeight == 48 && vid.totalTime == 2000, "dimensions and duration");
-    check(vid.numberOfAudioStream == (file == "tone.avi" ? 1 : 0), "audio stream count");
+    check(vid.numberOfAudioStream == (file == "tone.avi" || file == "compressed-2.mp4" ? 1 : 0), "audio stream count");
     vid.visible = true;
     vid.play();
     var until = System.getTickCount() + 2500;
@@ -98,6 +98,7 @@ function movieCase() {
     check(vid.position > paused && child.getMainPixel(25, 20) != frozen, "resume without stalling");
     vid.position = 1100;
     pump(160);
+    record("seek position=" + vid.position + " pixel=" + child.getMainPixel(25, 20));
     check(vid.position >= 1100 && vid.position < 1900 && child.getMainPixel(25, 20) > frozen, "seek");
     until = System.getTickCount() + 3000;
     while (global.movieStatus == "play" && System.getTickCount() < until) AutoTest.pump(1);
@@ -119,7 +120,8 @@ function movieCase() {
 }
 
 function audioCase() {
-    var file = "tone.avi";
+    var file = System.getArgument("-clip");
+    var seconds = +System.getArgument("-seconds");
     var child = new Layer(win, layer);
     child.visible = true;
     var vid = new VideoOverlay(win);
@@ -128,10 +130,13 @@ function audioCase() {
     global.movieStatus = "";
     vid.onStatusChanged = function(s) { global.movieStatus = s; };
     vid.open(file);
+    check(Math.abs(vid.totalTime - seconds * 1000) <= 50, "audio test duration " + file);
     vid.visible = true;
+    var seekms = +System.getArgument("-seekms");
+    if (seekms > 0) vid.position = seekms;
     vid.play();
     var lit = false;
-    var until = System.getTickCount() + 4000;
+    var until = System.getTickCount() + seconds * 1000 + 2000;
     while (System.getTickCount() < until) {
         AutoTest.pump(1);
         if (global.movieStatus == "stop") break;
