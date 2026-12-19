@@ -159,6 +159,9 @@ def main():
         if args.disk_audio:
             attempt("mp4-audio", "audio", "--arg", f"clip={clip.name}")
             attempt("mp4-seek", "audio", "--arg", f"clip={clip.name}", seek_ms=1200)
+            if not args.media_foundation:
+                tail = compressed_movie(game, args.ffmpeg, 4, half_rate=True)
+                attempt("mp4-tail", "audio", "--arg", f"clip={tail.name}", seconds=4)
         if args.soak:
             clip = compressed_movie(game, args.ffmpeg, 120)
             attempt("mp4-soak", "audio", "--arg", f"clip={clip.name}", seconds=120)

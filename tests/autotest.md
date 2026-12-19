@@ -38,6 +38,8 @@ python -B tests/regression.py --exe out/full/Release/krkrsdl3.exe --ffmpeg ffmpe
 
 加上 `--disk-audio` 后检查完整短片的四次闪光和四次提示音。从 1200 ms 开始播放时，只应保留 1500 ms 的一组提示。每段音频脉冲至少需要 220 个左声道采样的绝对值超过 1000，以排除 AAC 尾部的短暂振铃。
 
+FFmpeg 播放器还会检查 4 秒、10 fps 的 `mp4-tail`。低帧率会延长片尾视频帧等待展示的时间，期间仍应连续输出音频。八次提示须全部出现，末次也要满足 100 ms 的节奏偏差上限。
+
 `--soak` 需要同时指定 `--ffmpeg` 和 `--disk-audio`。它追加两分钟连续播放，要求闪光和提示音各 240 次，分别沿用相对首次提示的 100 ms 偏差上限。
 
 ---

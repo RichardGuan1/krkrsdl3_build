@@ -71,9 +71,12 @@ def generate(game, media_foundation=False):
     (game / invalid).write_bytes(b"invalid movie fixture")
 
 
-def compressed_movie(game, ffmpeg, seconds):
+def compressed_movie(game, ffmpeg, seconds, *, half_rate=False):
     """Use identical input on both backends. Seek targets fall between keyframes."""
-    clip = game / f"compressed-{seconds}.mp4"
+    suffix = "-10fps" if half_rate else ""
+    clip = game / f"compressed-{seconds}{suffix}.mp4"
+    # Keep the even frames so every flash survives the drop from 20 to 10 fps.
+    rate = ["-vf", r"select=not(mod(n\,2))", "-r", "10"] if half_rate else []
     if clip.exists():
         raise FileExistsError(clip)
     with TemporaryDirectory(dir=game) as tmp:
@@ -81,7 +84,7 @@ def compressed_movie(game, ffmpeg, seconds):
         source.write_bytes(movie(True))
         subprocess.run([
             str(ffmpeg), "-nostdin", "-loglevel", "error", "-n", "-stream_loop", "-1",
-            "-i", str(source), "-t", str(seconds), "-c:v", "libx264", "-pix_fmt", "yuv420p",
+            "-i", str(source), "-t", str(seconds), *rate, "-c:v", "libx264", "-pix_fmt", "yuv420p",
             "-g", "40", "-sc_threshold", "0", "-bf", "2", "-c:a", "aac", "-ar", "44100",
             "-ac", "2", str(clip),
         ], check=True, timeout=120)
