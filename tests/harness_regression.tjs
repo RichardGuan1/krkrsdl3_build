@@ -47,6 +47,16 @@ function movieCase() {
     vid.layer1 = child;
     global.movieStatus = "";
     vid.onStatusChanged = function(s) { global.movieStatus = s; };
+    if (file == "invalid-mf.avi") {
+        // The platform factory substitutes a null layer that must finish on play.
+        vid.open(file);
+        vid.play();
+        var deadline = System.getTickCount() + 2000;
+        while (global.movieStatus != "stop" && System.getTickCount() < deadline) AutoTest.pump(1);
+        check(global.movieStatus == "stop", "invalid platform movie completes");
+        vid.close();
+        file = "silent.avi";
+    }
     if (file == "invalid.avi") {
         var rejected = false;
         try { vid.open(file); } catch (err) { rejected = true; }
@@ -54,18 +64,25 @@ function movieCase() {
         file = "silent.avi";
     }
     vid.open(file);
-    check(vid.originalWidth == 80 && vid.originalHeight == 48 && vid.totalTime == 2000, "dimensions and duration");
+    var width = file == "bgr.avi" ? 81 : 80;
+    check(vid.originalWidth == width && vid.originalHeight == 48 && vid.totalTime == 2000, "dimensions and duration");
     check(vid.numberOfAudioStream == (file == "tone.avi" ? 1 : 0), "audio stream count");
     vid.visible = true;
     vid.play();
     var until = System.getTickCount() + 2500;
-    while (child.imageWidth != 80 && System.getTickCount() < until) AutoTest.pump(1);
+    while (child.imageWidth != width && System.getTickCount() < until) AutoTest.pump(1);
     pump(60);
     var first = child.getMainPixel(25, 20);
     check(first > 0 && global.movieStatus == "play", "first picture " + first);
     if (file == "bgr.avi") {
         // getMainPixel exposes 0xBBGGRR. Only the low byte varies by frame.
         check((first >> 8) == 0x3060, "BGR channel order");
+        check(child.getMainPixel(25, 1) == 0x0c22b4, "BGR top row");
+    }
+    if (file == "i420.avi") {
+        var bottom = child.getMainPixel(25, 46);
+        check((bottom & 255) > 220 && ((bottom >> 8) & 255) < 32 &&
+              ((bottom >> 16) & 255) < 32, "I420 planar chroma and orientation");
     }
     pump(300);
     var before = vid.position;

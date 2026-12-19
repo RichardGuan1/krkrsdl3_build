@@ -13,10 +13,10 @@ def stream(kind, handler, scale, rate, count, size, width, height, fmt):
 
 
 def movie(audio, tag=b"I420"):
-    # Constant neutral U and V make planar I420 and interleaved NV12 identical.
     bgr = tag == b"DIB "
-    w, h, fps, frames, rate = 80, 48, 20, 40, 16000
-    size = w * h * 3 if bgr else w * h * 3 // 2
+    w, h, fps, frames, rate = (81 if bgr else 80), 48, 20, 40, 16000
+    padding = bytes((-3 * w) % 4)
+    size = (w * 3 + len(padding)) * h if bgr else w * h * 3 // 2
     main = struct.pack("<14I", 1000000 // fps, size * fps + (rate * 2 if audio else 0),
                        0, 16, frames, 0, 1 + int(audio), size, w, h, 0, 0, 0, 0)
     fmt = struct.pack("<IiiHHIIiiII", 40, w, h, 1, 24 if bgr else 12,
@@ -38,7 +38,16 @@ def movie(audio, tag=b"I420"):
         luma = bytes([stripe]) * (w * 4) + bytes([40 + n * 4]) * (w * (h - 4))
         if bgr:
             pixel = bytes((48, 96, 40 + n * 4))
-            append(b"00db", pixel * (w * h))
+            # Positive DIB height stores the top four rows last.
+            row = pixel * w + padding
+            top = bytes((12, 34, 180)) * w + padding
+            append(b"00db", row * (h - 4) + top * 4)
+        elif tag == b"I420":
+            # A red strip at the bottom distinguishes planar U/V from interleaved NV12.
+            plane = bytes([128]) * (w * (h - 4) // 4)
+            u = plane + bytes([90]) * w
+            v = plane + bytes([240]) * w
+            append(b"00dc", luma[:-4 * w] + bytes([81]) * (4 * w) + u + v)
         else:
             append(b"00dc", luma + bytes([128]) * (w * h // 2))
         if audio:
@@ -52,6 +61,8 @@ def generate(game, media_foundation=False):
     tag = b"NV12" if media_foundation else b"I420"
     (game / "tone.avi").write_bytes(movie(True, tag))
     (game / "silent.avi").write_bytes(movie(False, tag))
-    if not media_foundation:
-        (game / "bgr.avi").write_bytes(movie(False, b"DIB "))
-        (game / "invalid.avi").write_bytes(b"invalid movie fixture")
+    if media_foundation:
+        (game / "i420.avi").write_bytes(movie(False, b"I420"))
+    (game / "bgr.avi").write_bytes(movie(False, b"DIB "))
+    invalid = "invalid-mf.avi" if media_foundation else "invalid.avi"
+    (game / invalid).write_bytes(b"invalid movie fixture")

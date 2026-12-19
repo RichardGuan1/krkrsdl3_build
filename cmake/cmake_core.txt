@@ -84,6 +84,11 @@ set(KRKRSDL_CORE_SRC
 	${KRKRSDL_CORE_PATH}/utils/math/md5.c
 )
 
+if(WINDOWS AND NOT USE_FFMPEG)
+    # Media Foundation can return native uncompressed frames without an MFT.
+    list(APPEND KRKRSDL_CORE_SRC ${KRKRSDL_CORE_PATH}/media/movie/TVPMoviePixels.cpp)
+endif()
+
 set(KRKRSDL_CORE_FFMPEG_SRC
     ${KRKRSDL_CORE_PATH}/media/movie/TVPMovieBackend.cpp
     ${KRKRSDL_CORE_PATH}/media/movie/TVPMovieFFmpeg.cpp

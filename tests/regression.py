@@ -119,7 +119,7 @@ def main():
     parser.add_argument("--gpu", action="store_true",
                         help="also run render checks on OpenGL and Vulkan (requires a display driver)")
     parser.add_argument("--media-foundation", action="store_true",
-                        help="use native NV12 movies with a Windows USE_FFMPEG=OFF build")
+                        help="test Windows native video (NV12, I420, BGR24 and null-layer recovery)")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     root = Path(mkdtemp(prefix="regression-", dir=args.out.resolve()))
