@@ -1,0 +1,36 @@
+name: Build checks
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checkout:
+    name: Pinned core and source lists
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: Verify the core revision and platform manifests
+        run: |
+          test "$(git rev-parse HEAD:cpp)" = "$(git -C cpp rev-parse HEAD)"
+          cmake --list-presets=all
+          cmake -P tests/check_sources.cmake
+      - name: Check the test entry points
+        run: |
+          python3 -B tests/smoke.py --help
+          python3 -B tests/regression.py --help
+      - name: Compile and run the pinned core tests
+        run: |
+          cmake -S cpp/tests -B out/tests -DCMAKE_BUILD_TYPE=Release
+          cmake --build out/tests
+          ctest --test-dir out/tests --output-on-failure
