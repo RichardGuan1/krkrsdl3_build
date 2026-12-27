@@ -1,8 +1,11 @@
 # KRKRSDL3 构建与测试
 
-此仓库提供 [KRKRSDL3 核心](https://github.com/RichardGuan1/krkrsdl3) 的 CMake 工程、依赖清单、平台入口和运行时测试。初次编译请从这里克隆完整工程。
+> [!IMPORTANT]
+> 构建系统和测试已并入 [FishyWorks/krkrsdl3](https://github.com/FishyWorks/krkrsdl3)。本仓库停止维护，仅供复测旧版本。
+>
+> 请按[主仓构建说明](https://github.com/FishyWorks/krkrsdl3#readme)克隆和编译当前版本，无需初始化子模块。迁移前请保存本仓库和 `cpp/` 下的本地修改，再将主仓克隆到新目录。
 
-## 获取源码
+## 复测旧版本
 
 ```sh
 git clone --recurse-submodules https://github.com/RichardGuan1/krkrsdl3_build.git
@@ -93,6 +96,6 @@ cmake --build --preset "Windows Release Build MSVC 2026" --target check_bpg
 
 [图层](docs/layer-system.md) · [渲染](docs/rendering.md) · [窗口](docs/window-system.md) · [E-mote](docs/emoteplayer-analysis.md)
 
-构建问题请到[核心仓库提交](https://github.com/RichardGuan1/krkrsdl3/issues/new/choose)。附上 `git rev-parse HEAD`、`git -C cpp rev-parse HEAD`、工具链版本、构建命令和第一条错误信息。删除日志中的个人信息。
+构建问题请到[主仓反馈](https://github.com/FishyWorks/krkrsdl3/issues/new/choose)。附上 `git rev-parse HEAD`、`git -C cpp rev-parse HEAD`、工具链版本、构建命令和第一条错误信息。删除日志中的个人信息。
 
-分发前请阅读 [LICENSE](LICENSE)、[核心许可](https://github.com/RichardGuan1/krkrsdl3/blob/main/LICENSE) 和第三方库许可。
+分发前请阅读 [LICENSE](LICENSE)、[核心许可](https://github.com/FishyWorks/krkrsdl3/blob/7479c238869a7fe49f30a8f4a35d8952663e9e18/LICENSE) 和第三方库许可。
